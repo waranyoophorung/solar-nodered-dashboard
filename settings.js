@@ -8,8 +8,8 @@ module.exports = {
     flowFile: "flows.json",
     flowFilePretty: true,
 
-    // กำหนดคีย์เข้ารหัสป้องกันข้อความแจ้งเตือนใน Log ของ Render
-    credentialSecret: process.env.NODE_RED_CREDENTIAL_SECRET || "solar-nodered-secret-2026",
+    // ปิดการเข้ารหัสไฟล์ credentials เพื่อให้โหลดค่าจาก Environment Variables บน Render ได้ทันที
+    credentialSecret: false,
 
     // กำหนด Path ของหน้า Dashboard เป็น /ui
     ui: { path: "ui" },
