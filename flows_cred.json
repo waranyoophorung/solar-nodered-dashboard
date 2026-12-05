@@ -1,6 +1,6 @@
 {
     "broker_hivemq_solar": {
-        "user": "${waranyoo}",
-        "password": "${123456789}"
+        "user": "${MQTT_USER}",
+        "password": "${MQTT_PASS}"
     }
 }
