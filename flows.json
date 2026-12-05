@@ -1,10 +1,38 @@
 [
     {
-        "id": "tab_solar_main",
+        "id": "tab_solar_hivemq",
         "type": "tab",
-        "label": "Solar Cell Monitor",
+        "label": "Solar Cell (HiveMQ + Supabase)",
         "disabled": false,
-        "info": "ดึงข้อมูลจาก Supabase มาแสดงผลบน Dashboard (หน่วย W)"
+        "info": "รับค่าเรียลไทม์จาก HiveMQ Cloud และบันทึกลง Supabase"
+    },
+    {
+        "id": "tls_hivemq_solar",
+        "type": "tls-config",
+        "name": "HiveMQ TLS",
+        "cert": "",
+        "key": "",
+        "ca": "",
+        "certname": "",
+        "keyname": "",
+        "caname": "",
+        "servername": "8343eba4e0fa4d909bb3f35d2e8d2b05.s1.eu.hivemq.cloud",
+        "verifyservercert": false
+    },
+    {
+        "id": "broker_hivemq_solar",
+        "type": "mqtt-broker",
+        "name": "HiveMQ Cloud Solar",
+        "broker": "8343eba4e0fa4d909bb3f35d2e8d2b05.s1.eu.hivemq.cloud",
+        "port": "8883",
+        "tls": "tls_hivemq_solar",
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": true,
+        "protocolVersion": "4",
+        "keepalive": "60",
+        "cleansession": true,
+        "autoUnsubscribe": true
     },
     {
         "id": "ui_tab_solar",
@@ -18,7 +46,7 @@
     {
         "id": "ui_group_realtime",
         "type": "ui_group",
-        "name": "ค่าพลังงานเรียลไทม์",
+        "name": "ค่าพลังงานเรียลไทม์ (HiveMQ Cloud)",
         "tab": "ui_tab_solar",
         "order": 1,
         "disp": true,
@@ -28,7 +56,7 @@
     {
         "id": "ui_group_chart",
         "type": "ui_group",
-        "name": "กราฟแนวโน้มกำลังไฟฟ้า (W) และแรงดัน (V)",
+        "name": "กราฟประวัติย้อนหลัง (Supabase)",
         "tab": "ui_tab_solar",
         "order": 2,
         "disp": true,
@@ -36,86 +64,40 @@
         "collapse": false
     },
     {
-        "id": "node_inject_poll",
-        "type": "inject",
-        "z": "tab_solar_main",
-        "name": "ดึงข้อมูลทุก 10 วินาที",
-        "props": [
-            {
-                "p": "payload"
-            }
-        ],
-        "repeat": "10",
-        "crontab": "",
-        "once": true,
-        "onceDelay": "2",
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 150,
-        "y": 140,
+        "id": "node_mqtt_in",
+        "type": "mqtt in",
+        "z": "tab_solar_hivemq",
+        "name": "รับค่าจาก ESP32 (solar_cell/ina226)",
+        "topic": "solar_cell/ina226",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "broker_hivemq_solar",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 180,
+        "y": 100,
         "wires": [
             [
-                "node_func_req"
+                "node_func_gauge",
+                "node_rate_limit"
             ]
         ]
     },
     {
-        "id": "node_func_req",
+        "id": "node_func_gauge",
         "type": "function",
-        "z": "tab_solar_main",
-        "name": "เตรียมคำสั่ง API Supabase",
-        "func": "const baseUrl = env.get(\"SUPABASE_URL\") || \"https://htgtojmwgelggdjdbghf.supabase.co/rest/v1/solar_logs\";\nconst apiKey = env.get(\"SUPABASE_KEY\") || \"YOUR_SUPABASE_KEY\";\n\n// ดึงข้อมูล 20 แถวล่าสุด โดยเลือกคอลัมน์ power_w\nmsg.url = baseUrl + \"?select=created_at,voltage,current_ma,power_w&order=created_at.desc&limit=20\";\nmsg.method = \"GET\";\nmsg.headers = {\n    \"apikey\": apiKey,\n    \"Content-Type\": \"application/json\"\n};\n\nif (apiKey.startsWith(\"eyJ\")) {\n    msg.headers[\"Authorization\"] = \"Bearer \" + apiKey;\n}\n\nreturn msg;",
-        "outputs": 1,
+        "z": "tab_solar_hivemq",
+        "name": "แยกค่าเข้า Gauge ทันที",
+        "func": "const d = msg.payload;\nif (!d || typeof d !== 'object') return [null, null, null];\nreturn [\n    { payload: Number(d.voltage || 0) },\n    { payload: Number(d.current_ma || 0) },\n    { payload: Number(d.power_w || 0) }\n];",
+        "outputs": 3,
         "noerr": 0,
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 380,
-        "y": 140,
-        "wires": [
-            [
-                "node_http_supabase"
-            ]
-        ]
-    },
-    {
-        "id": "node_http_supabase",
-        "type": "http request",
-        "z": "tab_solar_main",
-        "name": "ดึงข้อมูลจาก Database",
-        "method": "use",
-        "ret": "obj",
-        "paytoqs": "ignore",
-        "url": "",
-        "tls": "",
-        "persist": false,
-        "proxy": "",
-        "insecureHTTPParser": false,
-        "authType": "",
-        "senderr": false,
-        "headers": [],
-        "x": 610,
-        "y": 140,
-        "wires": [
-            [
-                "node_func_parse"
-            ]
-        ]
-    },
-    {
-        "id": "node_func_parse",
-        "type": "function",
-        "z": "tab_solar_main",
-        "name": "แปลงข้อมูลเข้า Gauge และกราฟ",
-        "func": "const rows = msg.payload;\nif (!Array.isArray(rows) || rows.length === 0) {\n    return [null, null, null, null];\n}\n\n// 1. ค่าล่าสุดสำหรับแสดงบน Gauge\nconst latest = rows[0];\nconst msgVoltage = { payload: Number(latest.voltage || 0) };\nconst msgCurrent = { payload: Number(latest.current_ma || 0) };\nconst msgPower   = { payload: Number(latest.power_w || 0) };\n\n// 2. กลับลำดับข้อมูลจากเก่าไปใหม่เพื่อวาดกราฟเส้น\nconst chronological = rows.slice().reverse();\nconst powerSeries = [];\nconst voltageSeries = [];\n\nfor (const row of chronological) {\n    const ts = new Date(row.created_at).getTime();\n    powerSeries.push({ x: ts, y: Number(row.power_w || 0) });\n    voltageSeries.push({ x: ts, y: Number(row.voltage || 0) });\n}\n\nconst msgChart = {\n    payload: [{\n        series: [\"กำลังไฟฟ้า (W)\", \"แรงดันไฟฟ้า (V)\"],\n        data: [powerSeries, voltageSeries],\n        labels: [\"\"]\n    }]\n};\n\nreturn [msgVoltage, msgCurrent, msgPower, msgChart];",
-        "outputs": 4,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 380,
-        "y": 260,
+        "x": 450,
+        "y": 80,
         "wires": [
             [
                 "node_gauge_v"
@@ -125,16 +107,13 @@
             ],
             [
                 "node_gauge_p"
-            ],
-            [
-                "node_chart_solar"
             ]
         ]
     },
     {
         "id": "node_gauge_v",
         "type": "ui_gauge",
-        "z": "tab_solar_main",
+        "z": "tab_solar_hivemq",
         "name": "แรงดันไฟฟ้า",
         "group": "ui_group_realtime",
         "order": 1,
@@ -153,14 +132,14 @@
         ],
         "seg1": "",
         "seg2": "",
-        "x": 650,
-        "y": 200,
+        "x": 690,
+        "y": 40,
         "wires": []
     },
     {
         "id": "node_gauge_i",
         "type": "ui_gauge",
-        "z": "tab_solar_main",
+        "z": "tab_solar_hivemq",
         "name": "กระแสไฟฟ้า",
         "group": "ui_group_realtime",
         "order": 2,
@@ -179,14 +158,14 @@
         ],
         "seg1": "",
         "seg2": "",
-        "x": 650,
-        "y": 240,
+        "x": 690,
+        "y": 80,
         "wires": []
     },
     {
         "id": "node_gauge_p",
         "type": "ui_gauge",
-        "z": "tab_solar_main",
+        "z": "tab_solar_hivemq",
         "name": "กำลังไฟฟ้า",
         "group": "ui_group_realtime",
         "order": 3,
@@ -205,14 +184,167 @@
         ],
         "seg1": "",
         "seg2": "",
-        "x": 650,
-        "y": 280,
+        "x": 690,
+        "y": 120,
         "wires": []
+    },
+    {
+        "id": "node_rate_limit",
+        "type": "delay",
+        "z": "tab_solar_hivemq",
+        "name": "จำกัดการบันทึกทุก 15 วินาที",
+        "pauseType": "rate",
+        "timeout": "5",
+        "timeoutUnits": "seconds",
+        "rate": "1",
+        "nbRateUnits": "15",
+        "rateUnits": "second",
+        "randomFirst": "1",
+        "randomLast": "5",
+        "randomUnits": "seconds",
+        "drop": true,
+        "allowrate": false,
+        "outputs": 1,
+        "x": 450,
+        "y": 180,
+        "wires": [
+            [
+                "node_func_insert_db"
+            ]
+        ]
+    },
+    {
+        "id": "node_func_insert_db",
+        "type": "function",
+        "z": "tab_solar_hivemq",
+        "name": "เตรียมส่งเข้า Supabase",
+        "func": "const baseUrl = env.get(\"SUPABASE_URL\") || \"https://htgtojmwgelggdjdbghf.supabase.co/rest/v1/solar_logs\";\nconst apiKey = env.get(\"SUPABASE_KEY\") || \"YOUR_SUPABASE_KEY\";\n\nmsg.url = baseUrl;\nmsg.method = \"POST\";\nmsg.headers = {\n    \"apikey\": apiKey,\n    \"Content-Type\": \"application/json\",\n    \"Prefer\": \"return=minimal\"\n};\n\nif (apiKey.startsWith(\"eyJ\")) {\n    msg.headers[\"Authorization\"] = \"Bearer \" + apiKey;\n}\n\nreturn msg;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 690,
+        "y": 180,
+        "wires": [
+            [
+                "node_http_insert"
+            ]
+        ]
+    },
+    {
+        "id": "node_http_insert",
+        "type": "http request",
+        "z": "tab_solar_hivemq",
+        "name": "บันทึกลงตาราง solar_logs",
+        "method": "use",
+        "ret": "txt",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 930,
+        "y": 180,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "node_inject_chart",
+        "type": "inject",
+        "z": "tab_solar_hivemq",
+        "name": "โหลดกราฟทุก 15 วินาที",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "15",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "3",
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 170,
+        "y": 280,
+        "wires": [
+            [
+                "node_func_get_db"
+            ]
+        ]
+    },
+    {
+        "id": "node_func_get_db",
+        "type": "function",
+        "z": "tab_solar_hivemq",
+        "name": "ดึงข้อมูล 30 แถวล่าสุด",
+        "func": "const baseUrl = env.get(\"SUPABASE_URL\") || \"https://htgtojmwgelggdjdbghf.supabase.co/rest/v1/solar_logs\";\nconst apiKey = env.get(\"SUPABASE_KEY\") || \"YOUR_SUPABASE_KEY\";\n\nmsg.url = baseUrl + \"?select=created_at,voltage,current_ma,power_w&order=created_at.desc&limit=30\";\nmsg.method = \"GET\";\nmsg.headers = {\n    \"apikey\": apiKey,\n    \"Content-Type\": \"application/json\"\n};\n\nif (apiKey.startsWith(\"eyJ\")) {\n    msg.headers[\"Authorization\"] = \"Bearer \" + apiKey;\n}\n\nreturn msg;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 420,
+        "y": 280,
+        "wires": [
+            [
+                "node_http_get_db"
+            ]
+        ]
+    },
+    {
+        "id": "node_http_get_db",
+        "type": "http request",
+        "z": "tab_solar_hivemq",
+        "name": "อ่านประวัติจาก Supabase",
+        "method": "use",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 670,
+        "y": 280,
+        "wires": [
+            [
+                "node_func_format_chart"
+            ]
+        ]
+    },
+    {
+        "id": "node_func_format_chart",
+        "type": "function",
+        "z": "tab_solar_hivemq",
+        "name": "แปลงข้อมูลวาดกราฟ",
+        "func": "const rows = msg.payload;\nif (!Array.isArray(rows) || rows.length === 0) return null;\n\nconst chronological = rows.slice().reverse();\nconst powerSeries = [];\nconst voltageSeries = [];\n\nfor (const row of chronological) {\n    const ts = new Date(row.created_at).getTime();\n    powerSeries.push({ x: ts, y: Number(row.power_w || 0) });\n    voltageSeries.push({ x: ts, y: Number(row.voltage || 0) });\n}\n\nmsg.payload = [{\n    series: [\"กำลังไฟฟ้า (W)\", \"แรงดันไฟฟ้า (V)\"],\n    data: [powerSeries, voltageSeries],\n    labels: [\"\"]\n}];\nreturn msg;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 910,
+        "y": 280,
+        "wires": [
+            [
+                "node_chart_solar"
+            ]
+        ]
     },
     {
         "id": "node_chart_solar",
         "type": "ui_chart",
-        "z": "tab_solar_main",
+        "z": "tab_solar_hivemq",
         "name": "กราฟประวัติพลังงาน",
         "group": "ui_group_chart",
         "order": 1,
@@ -239,8 +371,8 @@
             "#2ca02c"
         ],
         "outputs": 1,
-        "x": 670,
-        "y": 340,
+        "x": 1130,
+        "y": 280,
         "wires": [
             []
         ]
