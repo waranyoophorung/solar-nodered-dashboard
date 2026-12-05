@@ -1,0 +1,248 @@
+[
+    {
+        "id": "tab_solar_main",
+        "type": "tab",
+        "label": "Solar Cell Monitor",
+        "disabled": false,
+        "info": "ดึงข้อมูลจาก Supabase มาแสดงผลบน Dashboard (หน่วย W)"
+    },
+    {
+        "id": "ui_tab_solar",
+        "type": "ui_tab",
+        "name": "Solar Cell Dashboard",
+        "icon": "dashboard",
+        "order": 1,
+        "disabled": false,
+        "hidden": false
+    },
+    {
+        "id": "ui_group_realtime",
+        "type": "ui_group",
+        "name": "ค่าพลังงานเรียลไทม์",
+        "tab": "ui_tab_solar",
+        "order": 1,
+        "disp": true,
+        "width": "6",
+        "collapse": false
+    },
+    {
+        "id": "ui_group_chart",
+        "type": "ui_group",
+        "name": "กราฟแนวโน้มกำลังไฟฟ้า (W) และแรงดัน (V)",
+        "tab": "ui_tab_solar",
+        "order": 2,
+        "disp": true,
+        "width": "6",
+        "collapse": false
+    },
+    {
+        "id": "node_inject_poll",
+        "type": "inject",
+        "z": "tab_solar_main",
+        "name": "ดึงข้อมูลทุก 10 วินาที",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "10",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "2",
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 150,
+        "y": 140,
+        "wires": [
+            [
+                "node_func_req"
+            ]
+        ]
+    },
+    {
+        "id": "node_func_req",
+        "type": "function",
+        "z": "tab_solar_main",
+        "name": "เตรียมคำสั่ง API Supabase",
+        "func": "const baseUrl = env.get(\"SUPABASE_URL\") || \"https://htgtojmwgelggdjdbghf.supabase.co/rest/v1/solar_logs\";\nconst apiKey = env.get(\"SUPABASE_KEY\") || \"YOUR_SUPABASE_KEY\";\n\n// ดึงข้อมูล 20 แถวล่าสุด โดยเลือกคอลัมน์ power_w\nmsg.url = baseUrl + \"?select=created_at,voltage,current_ma,power_w&order=created_at.desc&limit=20\";\nmsg.method = \"GET\";\nmsg.headers = {\n    \"apikey\": apiKey,\n    \"Content-Type\": \"application/json\"\n};\n\nif (apiKey.startsWith(\"eyJ\")) {\n    msg.headers[\"Authorization\"] = \"Bearer \" + apiKey;\n}\n\nreturn msg;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 380,
+        "y": 140,
+        "wires": [
+            [
+                "node_http_supabase"
+            ]
+        ]
+    },
+    {
+        "id": "node_http_supabase",
+        "type": "http request",
+        "z": "tab_solar_main",
+        "name": "ดึงข้อมูลจาก Database",
+        "method": "use",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 610,
+        "y": 140,
+        "wires": [
+            [
+                "node_func_parse"
+            ]
+        ]
+    },
+    {
+        "id": "node_func_parse",
+        "type": "function",
+        "z": "tab_solar_main",
+        "name": "แปลงข้อมูลเข้า Gauge และกราฟ",
+        "func": "const rows = msg.payload;\nif (!Array.isArray(rows) || rows.length === 0) {\n    return [null, null, null, null];\n}\n\n// 1. ค่าล่าสุดสำหรับแสดงบน Gauge\nconst latest = rows[0];\nconst msgVoltage = { payload: Number(latest.voltage || 0) };\nconst msgCurrent = { payload: Number(latest.current_ma || 0) };\nconst msgPower   = { payload: Number(latest.power_w || 0) };\n\n// 2. กลับลำดับข้อมูลจากเก่าไปใหม่เพื่อวาดกราฟเส้น\nconst chronological = rows.slice().reverse();\nconst powerSeries = [];\nconst voltageSeries = [];\n\nfor (const row of chronological) {\n    const ts = new Date(row.created_at).getTime();\n    powerSeries.push({ x: ts, y: Number(row.power_w || 0) });\n    voltageSeries.push({ x: ts, y: Number(row.voltage || 0) });\n}\n\nconst msgChart = {\n    payload: [{\n        series: [\"กำลังไฟฟ้า (W)\", \"แรงดันไฟฟ้า (V)\"],\n        data: [powerSeries, voltageSeries],\n        labels: [\"\"]\n    }]\n};\n\nreturn [msgVoltage, msgCurrent, msgPower, msgChart];",
+        "outputs": 4,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 380,
+        "y": 260,
+        "wires": [
+            [
+                "node_gauge_v"
+            ],
+            [
+                "node_gauge_i"
+            ],
+            [
+                "node_gauge_p"
+            ],
+            [
+                "node_chart_solar"
+            ]
+        ]
+    },
+    {
+        "id": "node_gauge_v",
+        "type": "ui_gauge",
+        "z": "tab_solar_main",
+        "name": "แรงดันไฟฟ้า",
+        "group": "ui_group_realtime",
+        "order": 1,
+        "width": "2",
+        "height": "3",
+        "gtype": "gage",
+        "title": "แรงดันไฟฟ้า",
+        "label": "V",
+        "format": "{{value | number:2}}",
+        "min": 0,
+        "max": "24",
+        "colors": [
+            "#00b500",
+            "#e6e600",
+            "#ca3838"
+        ],
+        "seg1": "",
+        "seg2": "",
+        "x": 650,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "node_gauge_i",
+        "type": "ui_gauge",
+        "z": "tab_solar_main",
+        "name": "กระแสไฟฟ้า",
+        "group": "ui_group_realtime",
+        "order": 2,
+        "width": "2",
+        "height": "3",
+        "gtype": "gage",
+        "title": "กระแสไฟฟ้า",
+        "label": "mA",
+        "format": "{{value | number:2}}",
+        "min": 0,
+        "max": "800",
+        "colors": [
+            "#00b500",
+            "#e6e600",
+            "#ca3838"
+        ],
+        "seg1": "",
+        "seg2": "",
+        "x": 650,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "node_gauge_p",
+        "type": "ui_gauge",
+        "z": "tab_solar_main",
+        "name": "กำลังไฟฟ้า",
+        "group": "ui_group_realtime",
+        "order": 3,
+        "width": "2",
+        "height": "3",
+        "gtype": "gage",
+        "title": "กำลังไฟฟ้า",
+        "label": "W",
+        "format": "{{value | number:3}}",
+        "min": 0,
+        "max": "10",
+        "colors": [
+            "#00b500",
+            "#e6e600",
+            "#ca3838"
+        ],
+        "seg1": "",
+        "seg2": "",
+        "x": 650,
+        "y": 280,
+        "wires": []
+    },
+    {
+        "id": "node_chart_solar",
+        "type": "ui_chart",
+        "z": "tab_solar_main",
+        "name": "กราฟประวัติพลังงาน",
+        "group": "ui_group_chart",
+        "order": 1,
+        "width": "6",
+        "height": "4",
+        "label": "แนวโน้มกำลังไฟฟ้า (W) และแรงดัน (V)",
+        "chartType": "line",
+        "legend": "true",
+        "xformat": "HH:mm:ss",
+        "interpolate": "linear",
+        "nodata": "กำลังรอข้อมูลจาก Supabase...",
+        "dot": false,
+        "ymin": "0",
+        "ymax": "",
+        "removeOlder": "1",
+        "removeOlderPoints": "50",
+        "removeOlderUnit": "3600",
+        "cutout": 0,
+        "useOneColor": false,
+        "useUTC": false,
+        "colors": [
+            "#1f77b4",
+            "#ff7f0e",
+            "#2ca02c"
+        ],
+        "outputs": 1,
+        "x": 670,
+        "y": 340,
+        "wires": [
+            []
+        ]
+    }
+]
