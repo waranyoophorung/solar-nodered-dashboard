@@ -1,0 +1,16 @@
+{
+  "name": "solar-cell-nodered-dashboard",
+  "version": "1.0.0",
+  "description": "Node-RED Dashboard for Solar Cell Monitoring (Unit: W)",
+  "main": "settings.js",
+  "scripts": {
+    "start": "node-red --settings ./settings.js ./flows.json"
+  },
+  "dependencies": {
+    "node-red": "^4.0.0",
+    "node-red-dashboard": "^3.6.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
