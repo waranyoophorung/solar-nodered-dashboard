@@ -1,0 +1,6 @@
+{
+    "broker_hivemq_solar": {
+        "user": "${waranyoo}",
+        "password": "${123456789}"
+    }
+}
